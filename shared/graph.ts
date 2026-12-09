@@ -1,6 +1,12 @@
 import type { CollectivePage } from "./collectives";
 import type { PageProperties } from "./properties";
-import { extractWikiLinkTargets, normalizeWikiLinkTarget } from "./wiki-links";
+import {
+  aliasesFromProperties,
+  createWikiLinkResolver,
+  extractWikiLinkTargets,
+  normalizeWikiLinkTarget,
+  type WikiLinkResolvablePage,
+} from "./wiki-links";
 
 export type GraphPageNode = {
   id: number;
@@ -38,49 +44,17 @@ export function computeNodeVal(adjacencyCount: number) {
   return Math.max(1, adjacencyCount);
 }
 
-function collectAliases(properties: PageProperties | undefined) {
-  const aliases: string[] = [];
-
-  const rawAliases = properties?.aliases;
-
-  if (typeof rawAliases === "string" && rawAliases.trim()) {
-    aliases.push(rawAliases.trim());
-  }
-
-  if (Array.isArray(rawAliases)) {
-    for (const entry of rawAliases) {
-      const alias = String(entry).trim();
-
-      if (alias) {
-        aliases.push(alias);
-      }
-    }
-  }
-
-  return aliases;
-}
-
-function buildTitleLookup(
+function toResolvablePages(
   pages: CollectivePage[],
   propertiesByPageId: Map<number, PageProperties>,
-) {
-  const lookup = new Map<string, CollectivePage>();
-
-  for (const page of pages) {
-    const keys = [page.title, ...collectAliases(propertiesByPageId.get(page.id))];
-
-    for (const key of keys) {
-      const normalized = normalizeWikiLinkTarget(key);
-
-      if (!normalized || lookup.has(normalized)) {
-        continue;
-      }
-
-      lookup.set(normalized, page);
-    }
-  }
-
-  return lookup;
+): WikiLinkResolvablePage[] {
+  return pages.map((page) => ({
+    id: page.id,
+    title: page.title,
+    filePath: page.filePath,
+    fileName: page.fileName,
+    aliases: aliasesFromProperties(propertiesByPageId.get(page.id)),
+  }));
 }
 
 function applyNodeDegrees(nodes: Map<number | string, GraphNode>, links: GraphLink[]) {
@@ -148,7 +122,7 @@ export function buildLinkGraph(
 
   const links: GraphLink[] = [];
 
-  const titleLookup = buildTitleLookup(pages, propertiesByPageId);
+  const resolveTarget = createWikiLinkResolver(toResolvablePages(pages, propertiesByPageId));
 
   for (const page of pages) {
     nodes.set(page.id, {
@@ -165,9 +139,7 @@ export function buildLinkGraph(
     const targets = extractWikiLinkTargets(body);
 
     for (const target of targets) {
-      const normalized = normalizeWikiLinkTarget(target);
-
-      const resolved = titleLookup.get(normalized);
+      const resolved = resolveTarget(target);
 
       if (resolved) {
         links.push({
@@ -177,12 +149,14 @@ export function buildLinkGraph(
         continue;
       }
 
+      const normalized = normalizeWikiLinkTarget(target);
+
       const brokenId = brokenNodeId(normalized);
 
       if (!nodes.has(brokenId)) {
         nodes.set(brokenId, {
           id: brokenId,
-          title: target.trim(),
+          title: target.trim().replace(/\.md$/i, ""),
           kind: "broken",
           val: 1,
         });

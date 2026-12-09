@@ -86,4 +86,21 @@ describe("buildLinkGraph", () => {
 
     expect(graph.links).toEqual([{ source: 1, target: 2 }]);
   });
+
+  it("resolves case, .md, and path wiki links", () => {
+    const pages = [
+      page({ id: 1, title: "Index", filePath: "" }),
+      page({ id: 2, title: "Gulasch", filePath: "Rezepte", fileName: "Gulasch.md" }),
+    ];
+
+    const bodies = new Map<number, string>([[1, "See [[gulasch.md]] and [[Rezepte/Gulasch]]"]]);
+
+    const graph = buildLinkGraph(pages, bodies);
+
+    expect(graph.links).toEqual([
+      { source: 1, target: 2 },
+      { source: 1, target: 2 },
+    ]);
+    expect(graph.nodes.filter((node) => node.kind === "broken")).toHaveLength(0);
+  });
 });

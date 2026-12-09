@@ -3,6 +3,7 @@ import {
   extractWikiLinks,
   extractWikiLinkTargets,
   normalizeWikiLinkTarget,
+  pageWikiPathKey,
   parseWikiLink,
   resolveWikiLinkTarget,
   serializeWikiLink,
@@ -62,16 +63,46 @@ describe("extractWikiLinks", () => {
 
 describe("resolveWikiLinkTarget", () => {
   const pages = [
-    { id: 1, title: "Alpha" },
-    { id: 2, title: "Beta" },
+    { id: 1, title: "Alpha", filePath: "", fileName: "Alpha.md" },
+    { id: 2, title: "Beta", filePath: "Projects", fileName: "Beta.md" },
+    {
+      id: 3,
+      title: "Gulasch",
+      filePath: "Rezepte",
+      fileName: "Gulasch.md",
+      aliases: ["Stew"],
+    },
   ];
 
   it("resolves by exact title match", () => {
     expect(resolveWikiLinkTarget("Beta", pages)).toEqual({ id: 2, title: "Beta" });
   });
 
+  it("resolves case-insensitively", () => {
+    expect(resolveWikiLinkTarget("beta", pages)).toEqual({ id: 2, title: "Beta" });
+  });
+
+  it("strips a trailing .md extension", () => {
+    expect(resolveWikiLinkTarget("Beta.md", pages)).toEqual({ id: 2, title: "Beta" });
+  });
+
+  it("resolves path targets against filePath/title", () => {
+    expect(resolveWikiLinkTarget("Projects/Beta", pages)).toEqual({ id: 2, title: "Beta" });
+    expect(resolveWikiLinkTarget("rezepte/gulasch", pages)).toEqual({ id: 3, title: "Gulasch" });
+  });
+
+  it("resolves aliases", () => {
+    expect(resolveWikiLinkTarget("Stew", pages)).toEqual({ id: 3, title: "Gulasch" });
+  });
+
   it("returns null when no page matches", () => {
     expect(resolveWikiLinkTarget("Missing", pages)).toBeNull();
+  });
+});
+
+describe("pageWikiPathKey", () => {
+  it("joins filePath and title", () => {
+    expect(pageWikiPathKey({ id: 1, title: "Beta", filePath: "Projects" })).toBe("projects/beta");
   });
 });
 
@@ -86,8 +117,8 @@ describe("wikiLinkDisplayLabel", () => {
 });
 
 describe("normalizeWikiLinkTarget", () => {
-  it("trims and lowercases titles", () => {
-    expect(normalizeWikiLinkTarget("  Rezepte  ")).toBe("rezepte");
+  it("trims, lowercases, and strips .md", () => {
+    expect(normalizeWikiLinkTarget("  Rezepte.md  ")).toBe("rezepte");
   });
 });
 
