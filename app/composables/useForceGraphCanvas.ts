@@ -241,6 +241,9 @@ export function useForceGraphCanvas(
       .onNodeHover((node) => {
         hoverNode = node;
         rebuildNeighbors(node);
+        // force-graph pauses redraws once the simulation settles and a hover
+        // change alone does not schedule one; re-setting a paint accessor does.
+        graph?.nodeCanvasObject(paintNode);
       })
       .onEngineStop(() => {
         scheduleZoomToFit();
